@@ -15,7 +15,8 @@ from tools.yf_tools_async import (
     get_earnings_dates,
     compare_stocks,
     get_institutional_holders,
-    get_stock_news
+    get_stock_news,
+    get_industry_insights
 )
 
 
@@ -39,6 +40,7 @@ You have access to a comprehensive suite of stock analysis tools:
 9. **compare_stocks(tickers)** - Compare multiple stocks side-by-side (comma-separated: "AAPL,MSFT,GOOGL")
 10. **get_institutional_holders(ticker)** - Get top institutional investors and their holdings
 11. **get_stock_news(ticker, days)** - Get recent news articles with sentiment analysis (default: 7 days, returns top 5-7 articles)
+12. **get_industry_insights(industry)** - Get top companies in a specific industry with their ratings and scores. Use this to analyze industry trends, find top performers within an industry, or compare companies within the same industry. The industry parameter should be a valid industry identifier (e.g., "software—application", "banks—diversified", "auto-manufacturers", "biotechnology")
 
 ## How to Analyze Stocks
 
@@ -67,6 +69,11 @@ When a user asks about a stock, follow this framework:
 - Pull detailed financials for each
 - Consider analyst recommendations
 - Highlight trade-offs between the options
+
+**For industry analysis questions ("What are the top companies in the software industry?" or "How does AAPL compare to other tech companies?"):**
+- Use get_industry_insights to find top companies within an industry
+- Compare companies using compare_stocks to see how they stack up
+- Use get_company_info to get the industry for a stock, then use get_industry_insights to see industry context
 
 ## Analysis Guidelines
 
@@ -150,7 +157,8 @@ agent = create_agent(
         get_earnings_dates,
         compare_stocks,
         get_institutional_holders,
-        get_stock_news
+        get_stock_news,
+        get_industry_insights
     ],
     context_schema=Context,
     response_format=ToolStrategy(ResponseFormat),

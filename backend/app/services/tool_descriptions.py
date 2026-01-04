@@ -11,6 +11,7 @@ TOOL_DESCRIPTIONS = {
     "compare_stocks": "Comparing multiple stocks...",
     "get_institutional_holders": "Retrieving institutional holder data...",
     "get_stock_news": "Gathering recent news and sentiment analysis...",
+    "get_industry_insights": "Retrieving industry insights and top companies...",
 }
 
 
@@ -33,6 +34,7 @@ def get_tool_completion_message(tool_name: str) -> str:
         "compare_stocks": "Stock comparison completed",
         "get_institutional_holders": "Institutional data retrieved",
         "get_stock_news": "News and sentiment analysis completed",
+        "get_industry_insights": "Industry insights retrieved",
     }
     return descriptions.get(tool_name, f"{tool_name} completed")
 

@@ -4,6 +4,7 @@ import pandas as pd
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 import logging
 import asyncio
+import yfinance as yf
 from app.services.yfinance_async_wrapper import YFinanceAsync
 
 # Configure logging
@@ -17,6 +18,59 @@ logger = logging.getLogger(__name__)
 # Cache for YFinanceAsync instances
 async_stock_cache = {}
 sentiment_analyzer = SentimentIntensityAnalyzer()
+
+# Valid industries list for industry insights
+VALID_INDUSTRIES = [
+    "agricultural-inputs", "aluminum", "building-materials", "chemicals",
+    "coking-coal", "copper", "gold", "lumber-wood-production",
+    "other-industrial-metals-mining", "other-precious-metals-mining",
+    "paper-paper-products", "silver", "specialty-chemicals", "steel",
+    "advertising-agencies", "broadcasting", "electronic-gaming-multimedia",
+    "entertainment", "internet-content-information", "publishing",
+    "telecom-services", "apparel-manufacturing", "apparel-retail",
+    "auto-manufacturers", "auto-parts", "auto-truck-dealerships",
+    "department-stores", "footwear-accessories", "furnishings-fixtures-appliances",
+    "gambling", "home-improvement-retail", "internet-retail", "leisure",
+    "lodging", "luxury-goods", "packaging-containers", "personal-services",
+    "recreational-vehicles", "residential-construction", "resorts-casinos",
+    "restaurants", "specialty-retail", "textile-manufacturing", "travel-services",
+    "beverages—brewers", "beverages—non-alcoholic", "beverages—wineries-distilleries",
+    "confectioners", "discount-stores", "education-training-services",
+    "farm-products", "food-distribution", "grocery-stores",
+    "household-personal-products", "packaged-foods", "tobacco",
+    "oil-gas-drilling", "oil-gas-e&p", "oil-gas-equipment-services",
+    "oil-gas-integrated", "oil-gas-midstream", "oil-gas-refining-marketing",
+    "thermal-coal", "uranium", "asset-management", "banks—diversified",
+    "banks—regional", "capital-markets", "credit-services",
+    "financial-conglomerates", "financial-data-stock-exchanges",
+    "insurance-brokers", "insurance—diversified", "insurance—life",
+    "insurance—property-casualty", "insurance—reinsurance", "insurance—specialty",
+    "mortgage-finance", "shell-companies", "biotechnology", "diagnostics-research",
+    "drug-manufacturers—general", "drug-manufacturers—specialty-generic",
+    "health-information-services", "healthcare-plans", "medical-care-facilities",
+    "medical-devices", "medical-distribution", "medical-instruments-supplies",
+    "pharmaceutical-retailers", "aerospace-defense", "airlines",
+    "airports-air-services", "building-products-equipment",
+    "business-equipment-supplies", "conglomerates", "consulting-services",
+    "electrical-equipment-parts", "engineering-construction",
+    "farm-heavy-construction-machinery", "industrial-distribution",
+    "infrastructure-operations", "integrated-freight-logistics",
+    "marine-shipping", "metal-fabrication", "pollution-treatment-controls",
+    "railroads", "rental-leasing-services", "security-protection-services",
+    "specialty-business-services", "specialty-industrial-machinery",
+    "staffing-employment-services", "tools-accessories", "trucking",
+    "waste-management", "real-estate-services", "real-estate—development",
+    "real-estate—diversified", "reit—diversified", "reit—healthcare-facilities",
+    "reit—hotel-motel", "reit—industrial", "reit—mortgage", "reit—office",
+    "reit—residential", "reit—retail", "reit—specialty", "communication-equipment",
+    "computer-hardware", "consumer-electronics", "electronic-components",
+    "electronics-computer-distribution", "information-technology-services",
+    "scientific-technical-instruments", "semiconductor-equipment-materials",
+    "semiconductors", "software—application", "software—infrastructure",
+    "solar", "utilities—diversified", "utilities—independent-power-producers",
+    "utilities—regulated-electric", "utilities—regulated-gas",
+    "utilities—regulated-water", "utilities—renewable"
+]
 
 
 def get_async_ticker(ticker: str) -> YFinanceAsync:
@@ -169,7 +223,8 @@ async def get_historical_performance(ticker: str, period: str = "1y") -> str:
     Gets historical price performance over specified period.
     Period options: 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max
     """
-    logger.info(f"Tool called: get_historical_performance(ticker='{ticker}', period='{period}')")
+    logger.info(
+        f"Tool called: get_historical_performance(ticker='{ticker}', period='{period}')")
     try:
         yf_async = get_async_ticker(ticker)
         data = await yf_async.get_stock_history(period=period)
@@ -213,7 +268,8 @@ async def get_analyst_recommendations(ticker: str) -> str:
         latest = recs.tail(5)
         result = []
         for idx, row in latest.iterrows():
-            date = idx.strftime('%Y-%m-%d') if hasattr(idx, 'strftime') else str(idx)
+            date = idx.strftime('%Y-%m-%d') if hasattr(idx,
+                                                       'strftime') else str(idx)
             firm = row.get('Firm', 'Unknown')
             rating = row.get('To Grade', row.get('Action', 'N/A'))
             result.append(f"{date} - {firm}: {rating}")
@@ -272,7 +328,7 @@ async def compare_stocks(tickers: str) -> str:
             info_task = yf_async.get_stock_info()
             history_task = yf_async.get_stock_history(period="1d")
             info, history = await asyncio.gather(info_task, history_task)
-            
+
             return {
                 'Ticker': ticker,
                 'Price': history["Close"].iloc[-1] if not history.empty else 0,
@@ -333,7 +389,7 @@ async def get_stock_news(ticker: str, days: int = 7) -> str:
     """
     Gets recent news articles for a stock ticker with sentiment analysis.
     Returns top 5-7 most recent articles with headlines, dates, sources, and sentiment scores.
-    
+
     Args:
         ticker: Stock ticker symbol (e.g., "AAPL")
         days: Number of days to look back for news (default: 7)
@@ -342,73 +398,79 @@ async def get_stock_news(ticker: str, days: int = 7) -> str:
     try:
         yf_async = get_async_ticker(ticker)
         news = await yf_async.get_stock_news()
-        
+
         if not news:
             return f"No recent news articles found for {ticker}"
-        
+
         # Filter news by date and extract content
         cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
         filtered_news = []
-        
+
         for article in news:
             content = article.get('content', {})
             if not content:
                 continue
-            
+
             # Parse publication date
             pub_date_str = content.get('pubDate') or content.get('displayTime')
             article_date = None
-            
+
             if pub_date_str:
                 try:
                     if pub_date_str.endswith('Z'):
                         pub_date_str = pub_date_str[:-1] + '+00:00'
-                    article_date = datetime.fromisoformat(pub_date_str.replace('Z', '+00:00'))
-                    
+                    article_date = datetime.fromisoformat(
+                        pub_date_str.replace('Z', '+00:00'))
+
                     if article_date.tzinfo is None:
-                        article_date = article_date.replace(tzinfo=timezone.utc)
+                        article_date = article_date.replace(
+                            tzinfo=timezone.utc)
                 except (ValueError, AttributeError):
                     try:
-                        article_date = datetime.strptime(pub_date_str.split('T')[0], '%Y-%m-%d')
-                        article_date = article_date.replace(tzinfo=timezone.utc)
+                        article_date = datetime.strptime(
+                            pub_date_str.split('T')[0], '%Y-%m-%d')
+                        article_date = article_date.replace(
+                            tzinfo=timezone.utc)
                     except:
                         pass
-            
+
             # Filter by date if we have a date
             if article_date:
                 if article_date >= cutoff_date:
                     filtered_news.append((article_date, content))
             else:
                 filtered_news.append((datetime.now(timezone.utc), content))
-        
+
         # If no filtered news, use all news
         if not filtered_news:
             for article in news:
                 content = article.get('content', {})
                 if content:
                     filtered_news.append((datetime.now(timezone.utc), content))
-        
+
         # Sort by publish time and take top 5-7
         filtered_news.sort(key=lambda x: x[0], reverse=True)
         top_news = filtered_news[:7]
-        
+
         if not top_news:
             return f"No news articles found for {ticker} in the last {days} days"
-        
-        result = [f"Recent News for {ticker.upper()} (Top {len(top_news)} articles):"]
-        
+
+        result = [
+            f"Recent News for {ticker.upper()} (Top {len(top_news)} articles):"]
+
         # Process sentiment analysis in thread pool (non-blocking)
         async def analyze_sentiment(text: str):
             return await asyncio.to_thread(sentiment_analyzer.polarity_scores, text)
-        
+
         for i, (article_date, content) in enumerate(top_news, 1):
             title = content.get('title', 'No title')
             summary = content.get('summary', '')
-            
+
             # Get publisher
             provider = content.get('provider', {})
-            publisher = provider.get('displayName', 'Unknown source') if isinstance(provider, dict) else 'Unknown source'
-            
+            publisher = provider.get('displayName', 'Unknown source') if isinstance(
+                provider, dict) else 'Unknown source'
+
             # Get URL
             canonical_url = content.get('canonicalUrl', {})
             click_through_url = content.get('clickThroughUrl', {})
@@ -417,18 +479,19 @@ async def get_stock_news(ticker: str, days: int = 7) -> str:
                 link = canonical_url.get('url', '')
             if not link and isinstance(click_through_url, dict):
                 link = click_through_url.get('url', '')
-            
+
             # Format date
-            date_str = article_date.strftime('%Y-%m-%d %H:%M') if article_date else "Date unknown"
-            
+            date_str = article_date.strftime(
+                '%Y-%m-%d %H:%M') if article_date else "Date unknown"
+
             # Analyze sentiment (async)
             text_for_sentiment = title
             if summary:
                 text_for_sentiment = f"{title}. {summary}"
-            
+
             sentiment_scores = await analyze_sentiment(text_for_sentiment)
             compound_score = sentiment_scores['compound']
-            
+
             # Determine sentiment label
             if compound_score >= 0.05:
                 sentiment_label = "Positive"
@@ -436,17 +499,19 @@ async def get_stock_news(ticker: str, days: int = 7) -> str:
                 sentiment_label = "Negative"
             else:
                 sentiment_label = "Neutral"
-            
+
             # Format article info
             result.append(f"\n{i}. {title}")
             result.append(f"   Source: {publisher} | Date: {date_str}")
             if summary:
-                summary_short = summary[:150] + "..." if len(summary) > 150 else summary
+                summary_short = summary[:150] + \
+                    "..." if len(summary) > 150 else summary
                 result.append(f"   Summary: {summary_short}")
-            result.append(f"   Sentiment: {sentiment_label} (Score: {compound_score:.2f})")
+            result.append(
+                f"   Sentiment: {sentiment_label} (Score: {compound_score:.2f})")
             if link:
                 result.append(f"   Link: {link}")
-        
+
         # Calculate overall sentiment
         all_scores = []
         for _, content in top_news:
@@ -455,19 +520,71 @@ async def get_stock_news(ticker: str, days: int = 7) -> str:
             text = f"{title}. {summary}" if summary else title
             scores = await analyze_sentiment(text)
             all_scores.append(scores['compound'])
-        
+
         avg_sentiment = sum(all_scores) / len(all_scores) if all_scores else 0
-        
+
         if avg_sentiment >= 0.05:
             overall = "Generally Positive"
         elif avg_sentiment <= -0.05:
             overall = "Generally Negative"
         else:
             overall = "Neutral"
-        
-        result.append(f"\nOverall News Sentiment: {overall} (Average: {avg_sentiment:.2f})")
-        
+
+        result.append(
+            f"\nOverall News Sentiment: {overall} (Average: {avg_sentiment:.2f})")
+
         return "\n".join(result)
     except Exception as e:
         return f"Error retrieving news for {ticker}: {str(e)}"
 
+
+@tool
+async def get_industry_insights(industry: str) -> str:
+    """
+    Retrieves the top companies for a specific industry with their ratings and scores.
+
+    Args:
+        industry: Industry name (must be a valid industry identifier)
+
+    Valid industries include (examples):
+    - "agricultural-inputs", "aluminum", "building-materials", "chemicals"
+    - "auto-manufacturers", "auto-parts", "banks—diversified", "banks—regional"
+    - "biotechnology", "computer-hardware", "semiconductors", "software—application", "software—infrastructure"
+    - "oil-gas-drilling", "pharmaceutical-retailers", "real-estate-services", "real-estate-development"
+    - "restaurants", "specialty-retail", "telecom-services", "utilities—regulated-electric", "utilities—renewable"
+
+    For a complete list of valid industries, there are over 150 industry categories available.
+    Common patterns: use hyphens to separate words, use "—" (em dash) for categories like "banks—diversified".
+    """
+    logger.info(f"Tool called: get_industry_insights(industry='{industry}')")
+
+    if industry not in VALID_INDUSTRIES:
+        return f"Invalid industry: '{industry}'. Please use a valid industry identifier from the supported list."
+
+    try:
+        # Create Industry object and get top companies in thread pool
+        def get_industry_companies(ind):
+            industry_obj = yf.Industry(ind)
+            return industry_obj.top_companies
+
+        top_companies_df = await asyncio.to_thread(get_industry_companies, industry)
+
+        if top_companies_df is None or top_companies_df.empty:
+            return f"No company data available for industry: {industry}"
+
+        result = [
+            f"Top Companies in {industry.replace('-', ' ').replace('—', ' - ').title()}:", ""]
+
+        for idx, row in top_companies_df.itertuples(index=False):
+            company_name = row.name if hasattr(row, 'name') else str(row[0])
+            rating = row.rating if hasattr(
+                row, 'rating') else row[1] if len(row) > 1 else "N/A"
+            score = row._2 if hasattr(
+                row, '_2') else row[2] if len(row) > 2 else "N/A"
+
+            result.append(f"{company_name}: Rating {rating}, Score {score}")
+
+        return "\n".join(result)
+    except Exception as e:
+        logger.error(f"Error retrieving industry insights: {str(e)}")
+        return f"Error retrieving industry insights for '{industry}': {str(e)}"
